@@ -6,7 +6,7 @@ from .values import *
 from .errors import FormulaError
 from . import fluids, lut
 
-CONSTANTS = {'pi': np.pi, 'e': np.e}
+CONSTANTS = {'pi': np.pi, 'e': np.e, 'nan': np.nan}
 
 # Une valeur est soit un float (scalaire), soit un np.ndarray (signal).
 #  - Scalaires : une erreur de domaine (log(-1), sqrt(-1), 1/0, overflow...) lève une exception.
@@ -81,11 +81,71 @@ class Interpreter:
         if np.ndim(b) == 0 and b == 0: raise FormulaError("Division by zero")
         return self.compute('/', lambda x: np.divide(x[0], x[1]), [a, b])
 
+    # ---------------- conditions : vrai = 1, faux = 0, nan si une donnée manque
+    COMPARISONS = {'<': np.less, '<=': np.less_equal, '>': np.greater,
+                   '>=': np.greater_equal, '==': np.equal, '!=': np.not_equal}
+
+    @staticmethod
+    def _truth(result, *inputs):
+        missing = reduce(np.logical_or, [np.isnan(np.asarray(v, float)) for v in inputs])
+        return Number(to_value(np.where(missing, np.nan, np.asarray(result, float))))
+
+    def visit_CompareNode(self, node):
+        a, b = self.visit(node.node_a).value, self.visit(node.node_b).value
+        with np.errstate(invalid='ignore'):
+            return self._truth(self.COMPARISONS[node.op](a, b), a, b)
+
+    def _logic(self, fn, a, b):
+        with np.errstate(invalid='ignore'):
+            return self._truth(fn(np.asarray(a) != 0, np.asarray(b) != 0), a, b)
+
+    def visit_AndNode(self, node):
+        return self._logic(np.logical_and, self.visit(node.node_a).value,
+                           self.visit(node.node_b).value)
+
+    def visit_OrNode(self, node):
+        return self._logic(np.logical_or, self.visit(node.node_a).value,
+                           self.visit(node.node_b).value)
+
+    def visit_NotNode(self, node):
+        a = self.visit(node.node).value
+        return self._truth(np.asarray(a) == 0, a)
+
+    def visit_if(self, node):
+        # if(condition; si vrai; si faux = nan) : point par point ; condition nan -> nan.
+        # Condition scalaire : seule la branche choisie est calculée.
+        if len(node.args) not in (2, 3):
+            raise FormulaError(f"Function 'if' expects 2 or 3 arguments, got {len(node.args)}")
+        cond = self.visit(node.args[0]).value
+
+        def other():
+            return self.visit(node.args[2]).value if len(node.args) == 3 else np.nan
+
+        if np.ndim(cond) == 0:
+            if np.isnan(cond):
+                return Number(np.nan)
+            return Number(self.visit(node.args[1]).value if cond != 0 else other())
+        a, b = self.visit(node.args[1]).value, other()
+        cond = np.asarray(cond, float)
+        with np.errstate(invalid='ignore'):
+            out = np.where(np.isnan(cond), np.nan, np.where(cond != 0, a, b))
+        return Number(to_value(out))
+
     def visit_PlusNode(self, node): return Number(self.visit(node.node).value)
     def visit_MinusNode(self, node): return Number(-self.visit(node.node).value)
 
     def visit_FuncNode(self, node):
         func = node.func.lower()
+        if func == 'if':
+            return self.visit_if(node)
+        if func in ('and', 'or', 'not'):
+            arity = 1 if func == 'not' else 2
+            if len(node.args) != arity:
+                raise FormulaError(f"Function '{func}' expects {arity} argument(s), "
+                                   f"got {len(node.args)}")
+            if func == 'not':
+                return self.visit_NotNode(NotNode(node.args[0]))
+            return self.visit((AndNode if func == 'and' else OrNode)(*node.args))
         args = [self.visit(a).value for a in node.args]
 
         # pi() et e() restent acceptés en plus de pi et e

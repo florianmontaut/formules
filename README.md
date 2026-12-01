@@ -25,6 +25,22 @@ units.describe(report.unit)           # "K/W (résistance thermique)"
 | `formules.fluids` | Propriétés de l'eau et de l'air : `rho_water(T)`, `cp_air(T)`... |
 | `formules.lexer`, `parser`, `nodes`, `interpreter`, `values`, `tokens` | Étapes du calcul, pour une application qui ajoute ses propres fonctions |
 
+## Conditions (0.2.0)
+
+| Formule | Résultat |
+|---|---|
+| `[I] > 1`, `<=`, `==`, `!=` (aussi `≤ ≥ ≠`) | 1 si vrai, 0 si faux, point par point |
+| `[I] > 1 and not [V] < 0`, `or` | logique (mots sans casse) ; aussi `and(a; b)`, `or(a; b)`, `not(a)` |
+| `if([I] > 1; [V]; 0)` | valeur si vrai, sinon si faux, point par point |
+| `if(deriv([I]) < 0; [V])` | si faux omis : `nan` (point absent d'une courbe) |
+| `([I] > 1) * [V]` | une condition sert aussi de facteur |
+
+Priorités : `+ -` puis comparaisons, puis `not`, `and`, `or` ; `a < b < c` est refusé
+(écrire `a < b and b < c`). Une donnée manquante (`nan`) donne `nan`, pas faux. Avec une
+condition scalaire, seule la branche choisie de `if` est calculée. Unités : les deux
+côtés d'une comparaison et les deux branches de `if` doivent avoir la même dimension ;
+une condition est sans unité. `nan` est une constante, comme `pi` et `e`.
+
 Une formule invalide (syntaxe, voie inconnue, calcul impossible) lève `FormulaError`, qui
 est une `ValueError` au message affichable tel quel.
 
@@ -49,7 +65,8 @@ pip install -e .[dev]
 python -m pytest
 ```
 
-137 tests : lexer, parser, interpréteur, formules complètes, unités, caloporteurs, tables.
+152 tests : lexer, parser, interpréteur, formules complètes, conditions, unités,
+caloporteurs, tables.
 
 ## Versions
 

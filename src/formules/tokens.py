@@ -17,6 +17,7 @@ class TokenType(Enum):
     VARIABLE = 11
     ASSIGN = 12
     CHANNEL = 13     # voie nommée entre crochets : [T AMB], [200 W:T AMB]
+    COMPARE = 14     # comparaison : value = « < », « <= », « > », « >= », « == », « != »
 
 @dataclass
 class Token:

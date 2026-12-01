@@ -41,8 +41,8 @@ class Lexer:
                 self.advance(); yield Token(TokenType.RPAREN)
             elif self.current_char == ';':
                 self.advance(); yield Token(TokenType.DELIMITOR)
-            elif self.current_char == '=':
-                self.advance(); yield Token(TokenType.ASSIGN)
+            elif self.current_char in '<>!=≤≥≠':
+                yield self.generate_comparison()
             elif self.current_char == '[':
                 yield self.generate_channel()
             else:
@@ -85,6 +85,21 @@ class Lexer:
         self.text = iter(rest[i:])
         self.advance()
         return exp
+
+    def generate_comparison(self):
+        # « = » seul : affectation ; « == », « != », « < », « <= », « > », « >= », ≤ ≥ ≠
+        first = self.current_char
+        self.advance()
+        if first in '≤≥≠':
+            return Token(TokenType.COMPARE, {'≤': '<=', '≥': '>=', '≠': '!='}[first])
+        if self.current_char == '=':
+            self.advance()
+            return Token(TokenType.COMPARE, first + '=')
+        if first == '=':
+            return Token(TokenType.ASSIGN)
+        if first == '!':
+            raise FormulaError("Illegal character: '!' (not equal: '!=')")
+        return Token(TokenType.COMPARE, first)
 
     def generate_channel(self):
         # Nom de voie tel quel entre crochets (espaces, accents...) : [T AMB], [Débit eau]

@@ -55,6 +55,27 @@ class MinusNode:
     node: object
 
 @dataclass
+class CompareNode:
+    # op : « < », « <= », « > », « >= », « == », « != »
+    op: str
+    node_a: object
+    node_b: object
+
+@dataclass
+class AndNode:
+    node_a: object
+    node_b: object
+
+@dataclass
+class OrNode:
+    node_a: object
+    node_b: object
+
+@dataclass
+class NotNode:
+    node: object
+
+@dataclass
 class FuncNode:
     func: str
     args: list = field(default_factory=list)

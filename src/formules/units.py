@@ -13,7 +13,8 @@ from fractions import Fraction
 
 import numpy as np
 
-from .nodes import (AddNode, AssignmentNode, ChannelNode, DivideNode, FuncNode, MinusNode,
+from .nodes import (AddNode, AndNode, AssignmentNode, ChannelNode, CompareNode, DivideNode,
+                    FuncNode, MinusNode, NotNode, OrNode,
                     MultiplyNode, NumberNode, PlusNode, PowerNode, SubtractNode, VariableNode)
 from . import fluids, lut
 
@@ -318,7 +319,7 @@ class _Analyser:
         if isinstance(node, NumberNode):
             return LITERAL
         if isinstance(node, VariableNode):
-            if node.name in ("pi", "e"):
+            if node.name in ("pi", "e", "nan"):
                 return LITERAL
             if node.name == "time":
                 return Unit(_dims(s=1), text="s")
@@ -339,6 +340,15 @@ class _Analyser:
             return self.power(node)
         if isinstance(node, FuncNode):
             return self.function(node)
+        if isinstance(node, CompareNode):
+            self.same(node.op, [self.visit(node.node_a), self.visit(node.node_b)])
+            return LITERAL                  # 0 / 1 : facteur sans unité ([I] > 1)*[V]
+        if isinstance(node, (AndNode, OrNode)):
+            self.visit(node.node_a), self.visit(node.node_b)
+            return LITERAL
+        if isinstance(node, NotNode):
+            self.visit(node.node)
+            return LITERAL
         return None
 
     def same(self, op, units):
@@ -387,6 +397,10 @@ class _Analyser:
     def function(self, node):
         name = node.func.lower()
         args = [self.visit(a) for a in node.args]
+        if name == "if" and len(args) >= 2:
+            return self.same("if(...)", args[1:])        # branches de même dimension
+        if name in ("and", "or", "not"):
+            return LITERAL
         if name in ("pi", "e") and not args:
             return LITERAL
         if name in fluids.PROPERTIES:
@@ -417,7 +431,7 @@ def _constant(node):
     """Valeur d'une expression sans voie (exposant) ; None sinon."""
     from . import evaluate, references
     names, channels = references(node)
-    if channels or names - {"pi", "e"}:
+    if channels or names - {"pi", "e", "nan"}:
         return None
     try:
         value = evaluate(node, {})

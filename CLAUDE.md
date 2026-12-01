@@ -40,3 +40,13 @@ ont été retirées.
   tables et des caloporteurs. Garde les tests qui passent par son interface.
 - loggerFPGA : voies calculées en temps réel (`logger_app/model/math_channels.py`), qui
   étend `Interpreter` par sous-classe pour ses propres fonctions.
+- ParamDigitizer : calculs entre signaux (`model/signals.py`), qui étend `Interpreter`
+  (dérivée, intégrale, `curve([composant]; x)`) et `units._Analyser`.
+
+## Conditions (0.2.0)
+
+Comparaisons (jeton `COMPARE`, `CompareNode`), `and` / `or` / `not` (mots lus par le
+parser, `AndNode`, `OrNode`, `NotNode` ; aussi en fonctions), `if(c; a; b)` (point par
+point par `np.where`, branche seule calculée si `c` est scalaire, `b` = nan par défaut),
+constante `nan`. Vrai = 1, faux = 0, nan propagé. Unités : comparaison et branches de
+même dimension, condition = nombre sans unité (`LITERAL`).

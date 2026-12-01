@@ -4,12 +4,18 @@ from .nodes import *
 from .errors import FormulaError
 
 # Grammaire (priorité croissante) :
-#   statement : FUNC '=' expr | expr
+#   statement : FUNC '=' logic | logic
+#   logic     : conj ('or' conj)*            -> mots and / or / not, sans casse
+#   conj      : negation ('and' negation)*
+#   negation  : 'not' negation | comparison
+#   comparison: expr (COMPARE expr)?         -> pas d'enchaînement (a < b < c refusé)
 #   expr      : term (('+' | '-') term)*
 #   term      : unary (('*' | '/') unary)*
 #   unary     : ('+' | '-') unary | power
 #   power     : atom ('^' unary)?          -> associatif à droite, -2^2 = -(2^2)
-#   atom      : NUMBER | CHANNEL | FUNC '(' args ')' | FUNC | '(' expr ')'
+#   atom      : NUMBER | CHANNEL | FUNC '(' args ')' | FUNC | '(' logic ')'
+#   args      : logic (';' logic)*
+# and( ; ), or( ; ), not( ) restent aussi des fonctions (en position d'opérande).
 
 class MathParser:
     def __init__(self, tokens):
@@ -51,8 +57,39 @@ class MathParser:
         if self.check(TokenType.FUNC) and nxt is not None and nxt.type == TokenType.ASSIGN:
             name = self.current_token.value
             self.advance(); self.advance()
-            return AssignmentNode(name, self.expr())
-        return self.expr()
+            return AssignmentNode(name, self.logic())
+        return self.logic()
+
+    def check_word(self, word):
+        token = self.current_token
+        return (token is not None and token.type == TokenType.FUNC
+                and token.value.lower() == word)
+
+    def logic(self):
+        result = self.conj()
+        while self.check_word('or'):
+            self.advance(); result = OrNode(result, self.conj())
+        return result
+
+    def conj(self):
+        result = self.negation()
+        while self.check_word('and'):
+            self.advance(); result = AndNode(result, self.negation())
+        return result
+
+    def negation(self):
+        if self.check_word('not'):
+            self.advance(); return NotNode(self.negation())
+        return self.comparison()
+
+    def comparison(self):
+        result = self.expr()
+        if self.check(TokenType.COMPARE):
+            op = self.current_token.value
+            self.advance(); result = CompareNode(op, result, self.expr())
+            if self.check(TokenType.COMPARE):
+                self.raise_error("chained comparison: use 'and' (a < b and b < c)")
+        return result
 
     def expr(self):
         result = self.term()
@@ -107,15 +144,15 @@ class MathParser:
             self.advance()
             args = []
             if not self.check(TokenType.RPAREN):
-                args.append(self.expr())
+                args.append(self.logic())
                 while self.check(TokenType.DELIMITOR):
-                    self.advance(); args.append(self.expr())
+                    self.advance(); args.append(self.logic())
             self.expect(TokenType.RPAREN, "Missing ')'")
             return FuncNode(name, args)
 
         if token.type == TokenType.LPAREN:
             self.advance()
-            result = self.expr()
+            result = self.logic()
             self.expect(TokenType.RPAREN, "Missing ')'")
             return result
 

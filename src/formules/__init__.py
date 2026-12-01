@@ -11,7 +11,7 @@ de caloporteurs. Moteur commun à GLviewer et à loggerFPGA, sans Qt.
     lut                  -> tables steps(x; x1; y1...) et interp(x; x1; y1...)
     fluids               -> caloporteurs : rho_water(T), cp_air(T)...
 """
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 from .errors import FormulaError
 from .interpreter import CONSTANTS, Interpreter
